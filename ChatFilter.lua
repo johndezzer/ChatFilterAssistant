@@ -143,6 +143,127 @@ SlashCmdList.CHATFILTER = function(text)
 	end
 end
 
+-- Esc > Options > AddOns > Chat Filter (user, 2026-12-10: "where is your
+-- addon?"): the same switches as /cyr, and the last hidden lines.
+local SHOW_LINES = 12
+
+local function Check(parent, anchor, dy, text, note, key)
+	local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
+	c:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, dy)
+	local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	label:SetPoint("LEFT", c, "RIGHT", 4, 1)
+	label:SetText(text)
+	local small = parent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	small:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
+	small:SetText(note)
+	c:SetScript("OnClick", function(self)
+		if db then db[key] = self:GetChecked() and true or false end
+	end)
+	c.key = key
+	return c
+end
+
+local function MakePanel()
+	local p = CreateFrame("Frame")
+	p:Hide()
+	local head = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	head:SetPoint("TOPLEFT", 16, -16)
+	head:SetText("Chat Filter")
+	local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+	sub:SetText("Hides public chat written in Cyrillic. Friends, guild and group are never hidden.")
+
+	local checks = {}
+	checks[1] = Check(p, sub, -12, "Hide Cyrillic in public chat",
+		"Channels (General, Trade, LookingForGroup...), say, yell and emotes.", "on")
+	checks[2] = Check(p, checks[1], -18, "Whispers too",
+		"Cyrillic whispers from strangers are hidden as well.", "whispers")
+	checks[3] = Check(p, checks[2], -18, "Decline Cyrillic guild invites",
+		"Invites from a guild or a player with a Cyrillic name are declined at once.", "invites")
+
+	-- Letters before a line is hidden: - 3 +
+	local minLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	minLabel:SetPoint("TOPLEFT", checks[3], "BOTTOMLEFT", 4, -26)
+	minLabel:SetText("Cyrillic letters in a line before it is hidden:")
+	local minus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+	minus:SetSize(24, 22)
+	minus:SetPoint("LEFT", minLabel, "RIGHT", 10, 0)
+	minus:SetText("-")
+	local minText = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	minText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
+	minText:SetWidth(24)
+	local plus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+	plus:SetSize(24, 22)
+	plus:SetPoint("LEFT", minText, "RIGHT", 8, 0)
+	plus:SetText("+")
+	local minNote = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+	minNote:SetPoint("TOPLEFT", minLabel, "BOTTOMLEFT", 0, -6)
+	minNote:SetText("A sender with a Cyrillic name is hidden whatever the line says.")
+
+	local function Step(d)
+		if not db then return end
+		db.min = math.max(1, math.min(50, (db.min or DEFAULTS.min) + d))
+		minText:SetText(db.min)
+	end
+	minus:SetScript("OnClick", function() Step(-1) end)
+	plus:SetScript("OnClick", function() Step(1) end)
+
+	local stats = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	stats:SetPoint("TOPLEFT", minNote, "BOTTOMLEFT", 0, -24)
+	local list = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	list:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -8)
+	list:SetPoint("RIGHT", p, "RIGHT", -16, 0)
+	list:SetJustifyH("LEFT")
+	list:SetJustifyV("TOP")
+
+	-- A hidden line as plain text: links to their names, no colours, no
+	-- escapes; cut at 110 bytes on a whole UTF-8 letter.
+	local function Plain(s)
+		s = s:gsub("|H.-|h(.-)|h", "%1"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub("|", "||")
+		if #s > 110 then
+			local cut = 110
+			while cut > 1 and s:byte(cut + 1) and s:byte(cut + 1) >= 128 and s:byte(cut + 1) < 192 do
+				cut = cut - 1
+			end
+			s = s:sub(1, cut) .. "..."
+		end
+		return s
+	end
+
+	local shownCount
+	local function Refresh()
+		if not db then return end
+		for _, c in ipairs(checks) do c:SetChecked(db[c.key] and true or false) end
+		minText:SetText(db.min)
+		if shownCount == count then return end
+		shownCount = count
+		stats:SetText("Hidden this session: " .. count
+			.. (#hidden > 0 and ("   |cff999999the last " .. math.min(#hidden, SHOW_LINES) .. ", newest first:|r") or ""))
+		local lines = {}
+		for i = #hidden, math.max(1, #hidden - SHOW_LINES + 1), -1 do
+			lines[#lines + 1] = "|cff999999" .. Plain(hidden[i]) .. "|r"
+		end
+		list:SetText(table.concat(lines, "\n"))
+	end
+	p:SetScript("OnShow", function() shownCount = nil Refresh() end)
+	local acc = 0
+	p:SetScript("OnUpdate", function(_, e)
+		acc = acc + e
+		if acc > 1 then acc = 0 Refresh() end
+	end)
+
+	if Settings and Settings.RegisterCanvasLayoutCategory then
+		local cat = Settings.RegisterCanvasLayoutCategory(p, "Chat Filter")
+		Settings.RegisterAddOnCategory(cat)
+	elseif InterfaceOptions_AddCategory then
+		p.name = "Chat Filter"
+		InterfaceOptions_AddCategory(p)
+	end
+end
+
+local okPanel, errPanel = pcall(MakePanel)
+if not okPanel then Say("|cffff4040options panel failed:|r " .. tostring(errPanel)) end
+
 local f = CreateFrame("Frame")
 f:RegisterEvent("ADDON_LOADED")
 f:RegisterEvent("PLAYER_LOGIN")

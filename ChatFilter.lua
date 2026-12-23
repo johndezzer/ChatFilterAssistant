@@ -159,7 +159,7 @@ local function Check(parent, anchor, dy, text, note, key)
 	c:SetScript("OnClick", function(self)
 		if db then db[key] = self:GetChecked() and true or false end
 	end)
-	c.key = key
+	c.key, c.label = key, label
 	return c
 end
 
@@ -169,21 +169,34 @@ local function MakePanel()
 	local head = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
 	head:SetPoint("TOPLEFT", 16, -16)
 	head:SetText("Chat Filter")
+
+	-- The whole filter, as /cyr on and off: right away, no reload.
+	-- Smaller than the name, tick and words (user, 2026-12-24); the same head
+	-- in all of John Dezzer's addons.
+	local power = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
+	power:SetSize(20, 20)
+	power:SetPoint("LEFT", head, "RIGHT", 10, 0)
+	local plabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	plabel:SetPoint("LEFT", power, "RIGHT", 1, 0)
+	local function ShowPower(on)
+		power:SetChecked(on)
+		plabel:SetText(on and "The addon is |cff66ff66on|r" or "The addon is |cffff6060off|r")
+	end
+	power:SetScript("OnClick", function(self) if db then db.on = self:GetChecked() and true or false end p.Refresh() end)
+
 	local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -6)
+	sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -12)
 	sub:SetText("Hides public chat written in Cyrillic. Friends, guild and group are never hidden.")
 
 	local checks = {}
-	checks[1] = Check(p, sub, -12, "Hide Cyrillic in public chat",
-		"Channels (General, Trade, LookingForGroup...), say, yell and emotes.", "on")
-	checks[2] = Check(p, checks[1], -18, "Whispers too",
+	checks[1] = Check(p, sub, -12, "Whispers too",
 		"Cyrillic whispers from strangers are hidden as well.", "whispers")
-	checks[3] = Check(p, checks[2], -18, "Decline Cyrillic guild invites",
+	checks[2] = Check(p, checks[1], -18, "Decline Cyrillic guild invites",
 		"Invites from a guild or a player with a Cyrillic name are declined at once.", "invites")
 
 	-- Letters before a line is hidden: - 3 +
 	local minLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	minLabel:SetPoint("TOPLEFT", checks[3], "BOTTOMLEFT", 4, -26)
+	minLabel:SetPoint("TOPLEFT", checks[2], "BOTTOMLEFT", 4, -26)
 	minLabel:SetText("Cyrillic letters in a line before it is hidden:")
 	local minus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
 	minus:SetSize(24, 22)
@@ -233,7 +246,14 @@ local function MakePanel()
 	local shownCount
 	local function Refresh()
 		if not db then return end
-		for _, c in ipairs(checks) do c:SetChecked(db[c.key] and true or false) end
+		ShowPower(db.on)
+		for _, c in ipairs(checks) do
+			c:SetChecked(db[c.key] and true or false)
+			c:SetEnabled(db.on)
+			c.label:SetFontObject(db.on and "GameFontHighlight" or "GameFontDisable")
+		end
+		minus:SetEnabled(db.on)
+		plus:SetEnabled(db.on)
 		minText:SetText(db.min)
 		if shownCount == count then return end
 		shownCount = count
@@ -245,6 +265,7 @@ local function MakePanel()
 		end
 		list:SetText(table.concat(lines, "\n"))
 	end
+	p.Refresh = Refresh
 	p:SetScript("OnShow", function() shownCount = nil Refresh() end)
 	local acc = 0
 	p:SetScript("OnUpdate", function(_, e)

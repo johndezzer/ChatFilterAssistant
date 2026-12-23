@@ -9,3 +9,4 @@
 - /cyr shows the state and how many lines were hidden this session; /cyr show prints the last 20 hidden lines; /cyr on and /cyr off.
 - Off by default: /cyr whispers hides Cyrillic whispers too; /cyr invites declines guild invites from Cyrillic guilds or players.
 - Options: the tick by the addon's name turns the whole filter on and off, at once.
+- Options: each setting is a card with a picture of what it does.

@@ -147,20 +147,85 @@ end
 -- addon?"): the same switches as /cyr, and the last hidden lines.
 local SHOW_LINES = 12
 
-local function Check(parent, anchor, dy, text, note, key)
-	local c = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
-	c:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, dy)
-	local label = parent:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	label:SetPoint("LEFT", c, "RIGHT", 4, 1)
-	label:SetText(text)
-	local small = parent:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	small:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -3)
-	small:SetText(note)
-	c:SetScript("OnClick", function(self)
-		if db then db[key] = self:GetChecked() and true or false end
-	end)
-	c.key, c.label = key, label
-	return c
+-- A card as wide as the page for each setting, as in all of John Dezzer's
+-- addons (user, 2026-12-24): a checkbox, a short name, under them what it
+-- does; right of them a picture as high as the card (Media/Options: 984 x 512
+-- at the left of a 1024 x 512 file). Off: the picture greys out.
+-- key: its switch in the saved settings; none: a card with no checkbox.
+local CW, GAP = 600, 10
+local PW, PH = 400, 208
+local CH = PH + 8
+local TW = CW - PW - 16   -- the words' room
+local cards = {}
+local function Card(parent, pic, name, text, key)
+	local card = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
+	card:SetSize(CW, CH)
+	card:SetPoint("TOPLEFT", 0, -#cards * (CH + GAP))
+	if card.SetBackdrop then
+		card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+			edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
+		card:SetBackdropColor(0.05, 0.04, 0.03, 0.9)
+	end
+	local function Border(r, g, b, a)
+		if card.SetBackdropBorderColor then card:SetBackdropBorderColor(r, g, b, a) end
+	end
+	Border(0.6, 0.5, 0.3, 0.8)
+	local t = card:CreateTexture(nil, "ARTWORK")
+	t:SetPoint("TOPRIGHT", -4, -4)
+	t:SetSize(PW, PH)
+	t:SetTexture("Interface\\AddOns\\ChatFilter\\Media\\Options\\" .. pic)
+	t:SetTexCoord(0, 984 / 1024, 0, 1)
+	local c
+	local label = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
+	label:SetJustifyH("LEFT")
+	label:SetText(name)
+	local d = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	d:SetWidth(TW - 10)
+	d:SetJustifyH("LEFT")
+	d:SetSpacing(2)
+	d:SetText(text)
+	if key then
+		c = CreateFrame("CheckButton", nil, card, "UICheckButtonTemplate")
+		c:SetSize(26, 26)
+		c:SetPoint("TOPLEFT", 4, -6)
+		label:SetPoint("TOPLEFT", c, "TOPRIGHT", 2, -7)
+		label:SetWidth(TW - 26)
+		d:SetPoint("TOPLEFT", label, "BOTTOMLEFT", -20, -10)
+	else
+		label:SetPoint("TOPLEFT", 12, -13)
+		label:SetWidth(TW - 10)
+		d:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -10)
+	end
+	card.text = d
+	function card.Refresh()
+		local usable = db.on
+		local on = usable and (not key or db[key]) and true or false
+		if c then
+			c:SetChecked(db[key] and true or false)
+			c:SetEnabled(usable)
+		end
+		t:SetDesaturated(not on)
+		t:SetAlpha(on and 1 or 0.35)
+		local shade = usable and 1 or 0.5
+		label:SetTextColor(shade, shade, shade)
+		d:SetTextColor(shade, shade, shade)
+	end
+	if c then
+		c:SetScript("OnClick", function(self)
+			if not db then return end
+			db[key] = self:GetChecked() and true or false
+			card.Refresh()
+		end)
+		-- The whole card is the switch.
+		card:EnableMouse(true)
+		card:SetScript("OnMouseUp", function() if c:IsEnabled() then c:Click() end end)
+		for _, w in ipairs({ card, c }) do
+			w:SetScript("OnEnter", function() Border(1, 0.82, 0, 1) end)
+			w:SetScript("OnLeave", function() Border(0.6, 0.5, 0.3, 0.8) end)
+		end
+	end
+	cards[#cards + 1] = card
+	return card
 end
 
 local function MakePanel()
@@ -188,30 +253,32 @@ local function MakePanel()
 	sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -12)
 	sub:SetText("Hides public chat written in Cyrillic. Friends, guild and group are never hidden.")
 
-	local checks = {}
-	checks[1] = Check(p, sub, -12, "Whispers too",
+	-- The cards and the hidden lines scroll under the heading.
+	local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
+	scroll:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -12)
+	scroll:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -30, 10)
+	local body = CreateFrame("Frame", nil, scroll)
+	scroll:SetScrollChild(body)
+
+	Card(body, "whispers", "Whispers too",
 		"Cyrillic whispers from strangers are hidden as well.", "whispers")
-	checks[2] = Check(p, checks[1], -18, "Decline Cyrillic guild invites",
+	Card(body, "invites", "Decline Cyrillic guild invites",
 		"Invites from a guild or a player with a Cyrillic name are declined at once.", "invites")
 
 	-- Letters before a line is hidden: - 3 +
-	local minLabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	minLabel:SetPoint("TOPLEFT", checks[2], "BOTTOMLEFT", 4, -26)
-	minLabel:SetText("Cyrillic letters in a line before it is hidden:")
-	local minus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+	local letters = Card(body, "letters", "Cyrillic letters in a line before it is hidden",
+		"A sender with a Cyrillic name is hidden whatever the line says.")
+	local minus = CreateFrame("Button", nil, letters, "UIPanelButtonTemplate")
 	minus:SetSize(24, 22)
-	minus:SetPoint("LEFT", minLabel, "RIGHT", 10, 0)
+	minus:SetPoint("TOPLEFT", letters.text, "BOTTOMLEFT", 0, -12)
 	minus:SetText("-")
-	local minText = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	local minText = letters:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	minText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
 	minText:SetWidth(24)
-	local plus = CreateFrame("Button", nil, p, "UIPanelButtonTemplate")
+	local plus = CreateFrame("Button", nil, letters, "UIPanelButtonTemplate")
 	plus:SetSize(24, 22)
 	plus:SetPoint("LEFT", minText, "RIGHT", 8, 0)
 	plus:SetText("+")
-	local minNote = p:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-	minNote:SetPoint("TOPLEFT", minLabel, "BOTTOMLEFT", 0, -6)
-	minNote:SetText("A sender with a Cyrillic name is hidden whatever the line says.")
 
 	local function Step(d)
 		if not db then return end
@@ -221,11 +288,13 @@ local function MakePanel()
 	minus:SetScript("OnClick", function() Step(-1) end)
 	plus:SetScript("OnClick", function() Step(1) end)
 
-	local stats = p:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	stats:SetPoint("TOPLEFT", minNote, "BOTTOMLEFT", 0, -24)
-	local list = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	local top = #cards * (CH + GAP) + 6
+	local stats = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	stats:SetPoint("TOPLEFT", 0, -top)
+	local list = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	list:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -8)
-	list:SetPoint("RIGHT", p, "RIGHT", -16, 0)
+	list:SetWidth(CW)
+	body:SetSize(CW, top + 30)
 	list:SetJustifyH("LEFT")
 	list:SetJustifyV("TOP")
 
@@ -247,11 +316,7 @@ local function MakePanel()
 	local function Refresh()
 		if not db then return end
 		ShowPower(db.on)
-		for _, c in ipairs(checks) do
-			c:SetChecked(db[c.key] and true or false)
-			c:SetEnabled(db.on)
-			c.label:SetFontObject(db.on and "GameFontHighlight" or "GameFontDisable")
-		end
+		for _, card in ipairs(cards) do card.Refresh() end
 		minus:SetEnabled(db.on)
 		plus:SetEnabled(db.on)
 		minText:SetText(db.min)
@@ -264,6 +329,7 @@ local function MakePanel()
 			lines[#lines + 1] = "|cff999999" .. Plain(hidden[i]) .. "|r"
 		end
 		list:SetText(table.concat(lines, "\n"))
+		body:SetHeight(top + 30 + (list:GetStringHeight() or 0))
 	end
 	p.Refresh = Refresh
 	p:SetScript("OnShow", function() shownCount = nil Refresh() end)

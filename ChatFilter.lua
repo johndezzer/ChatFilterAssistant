@@ -251,7 +251,7 @@ local function MakePanel()
 
 	local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -12)
-	sub:SetText("Hides public chat written in Cyrillic. Friends, guild and group are never hidden.")
+	sub:SetText("Hides chat in Russian and other Cyrillic. You still see your friends, guild and group.")
 
 	-- The cards and the hidden lines scroll under the heading.
 	local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
@@ -260,14 +260,14 @@ local function MakePanel()
 	local body = CreateFrame("Frame", nil, scroll)
 	scroll:SetScrollChild(body)
 
-	Card(body, "whispers", "Whispers too",
-		"Cyrillic whispers from strangers are hidden as well.", "whispers")
-	Card(body, "invites", "Decline Cyrillic guild invites",
-		"Invites from a guild or a player with a Cyrillic name are declined at once.", "invites")
+	Card(body, "whispers", "Hide whispers too",
+		"Strangers can't whisper you in Cyrillic. Friends, guild and group still can.", "whispers")
+	Card(body, "invites", "No Cyrillic guild invites",
+		"Turned down for you, so you don't have to click Decline.", "invites")
 
 	-- Letters before a line is hidden: - 3 +
-	local letters = Card(body, "letters", "Cyrillic letters in a line before it is hidden",
-		"A sender with a Cyrillic name is hidden whatever the line says.")
+	local letters = Card(body, "letters", "Let a short word through",
+		"A line is hidden once it has this many Cyrillic letters. If the player's name is in Cyrillic, always.")
 	local minus = CreateFrame("Button", nil, letters, "UIPanelButtonTemplate")
 	minus:SetSize(24, 22)
 	minus:SetPoint("TOPLEFT", letters.text, "BOTTOMLEFT", 0, -12)

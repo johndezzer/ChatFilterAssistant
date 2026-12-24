@@ -2,7 +2,7 @@
 
 ## 0.1.0
 
-- First version. Esc > Options > AddOns > Chat Filter: the switches, the letters threshold with - and +, and the last hidden lines.
+- First version. Esc > Options > AddOns > Chat Filter Assistant: the switches, the letters threshold with - and +, and the last hidden lines.
 - Public chat (channels like General and Trade, say, yell, emotes) written in Cyrillic, or sent by a player with a Cyrillic name, is hidden.
 - A line is hidden from 3 Cyrillic letters, so one stray word does not hide it: /cyr min <1-50> to change.
 - Friends, guild members and your group are never hidden.

@@ -1,4 +1,4 @@
--- Chat Filter: hides public chat lines written in Cyrillic, or sent by a
+-- Chat Filter Assistant: hides public chat lines written in Cyrillic, or sent by a
 -- player with a Cyrillic name (user, 2026-12-10: guild ads in General).
 -- It only sees text, so any language written in Cyrillic goes, and Russian
 -- typed in Latin letters stays. Friends, guild and group are never hidden.
@@ -30,7 +30,7 @@ local PUBLIC = {
 local WHISPER = { CHAT_MSG_WHISPER = true }
 
 local function Say(s)
-	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffChat Filter:|r " .. s) end
+	if DEFAULT_CHAT_FRAME then DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffChat Filter Assistant:|r " .. s) end
 end
 
 local function Letters(s)
@@ -143,7 +143,7 @@ SlashCmdList.CHATFILTER = function(text)
 	end
 end
 
--- Esc > Options > AddOns > Chat Filter (user, 2026-12-10: "where is your
+-- Esc > Options > AddOns > Chat Filter Assistant (user, 2026-12-10: "where is your
 -- addon?"): the same switches as /cyr, and the last hidden lines.
 local SHOW_LINES = 12
 
@@ -173,7 +173,7 @@ local function Card(parent, pic, name, text, key)
 	local t = card:CreateTexture(nil, "ARTWORK")
 	t:SetPoint("TOPRIGHT", -4, -4)
 	t:SetSize(PW, PH)
-	t:SetTexture("Interface\\AddOns\\ChatFilter\\Media\\Options\\" .. pic)
+	t:SetTexture("Interface\\AddOns\\ChatFilterAssistant\\Media\\Options\\" .. pic)
 	t:SetTexCoord(0, 984 / 1024, 0, 1)
 	local c
 	local label = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -233,7 +233,7 @@ local function MakePanel()
 	p:Hide()
 	local head = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
 	head:SetPoint("TOPLEFT", 16, -16)
-	head:SetText("Chat Filter")
+	head:SetText("Chat Filter Assistant")
 
 	-- The whole filter, as /cyr on and off: right away, no reload.
 	-- Smaller than the name, tick and words (user, 2026-12-24); the same head
@@ -340,10 +340,10 @@ local function MakePanel()
 	end)
 
 	if Settings and Settings.RegisterCanvasLayoutCategory then
-		local cat = Settings.RegisterCanvasLayoutCategory(p, "Chat Filter")
+		local cat = Settings.RegisterCanvasLayoutCategory(p, "Chat Filter Assistant")
 		Settings.RegisterAddOnCategory(cat)
 	elseif InterfaceOptions_AddCategory then
-		p.name = "Chat Filter"
+		p.name = "Chat Filter Assistant"
 		InterfaceOptions_AddCategory(p)
 	end
 end
@@ -357,8 +357,8 @@ f:RegisterEvent("PLAYER_LOGIN")
 pcall(f.RegisterEvent, f, "GUILD_INVITE_REQUEST")
 f:SetScript("OnEvent", function(_, event, a1, a2)
 	if event == "ADDON_LOADED" and a1 == ADDON then
-		if type(ChatFilterDB) ~= "table" then ChatFilterDB = {} end
-		db = ChatFilterDB
+		if type(ChatFilterAssistantDB) ~= "table" then ChatFilterAssistantDB = {} end
+		db = ChatFilterAssistantDB
 		for k, v in pairs(DEFAULTS) do
 			if db[k] == nil then db[k] = v end
 		end

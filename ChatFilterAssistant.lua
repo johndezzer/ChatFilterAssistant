@@ -147,82 +147,282 @@ end
 -- addon?"): the same switches as /cyr, and the last hidden lines.
 local SHOW_LINES = 12
 
--- A card as wide as the page for each setting, as in all of John Dezzer's
--- addons (user, 2026-12-24): a checkbox, a short name, under them what it
--- does; right of them a picture as high as the card (Media/Options: 984 x 512
--- at the left of a 1024 x 512 file). Off: the picture greys out.
+-- The look of the options (user, 2026-12-28), the same block in each of John
+-- Dezzer's addons: a deep blue ground, frames of bronze with a bright gold line
+-- inside a window's, one quiet colour for every line inside, gold names, white words on
+-- the buttons. Drawn here of plain colours and the game's own pictures.
+local BRONZE, RIM = { 0.57, 0.35, 0.09 }, { 0.76, 0.54, 0.16 }   -- frames; a window's inner line
+local DIM = { 0.12, 0.22, 0.25 }   -- every line inside a window (user, 2026-12-28: frames gold, lines of one colour)
+local LINE = DIM                   -- under a name
+local GOLD, WHITE, GREY = { 1, 0.80, 0.39 }, { 0.90, 0.92, 0.92 }, { 0.65, 0.72, 0.74 }
+local Look = { BRONZE = BRONZE, RIM = RIM, LINE = LINE, DIM = DIM, GOLD = GOLD, WHITE = WHITE, GREY = GREY,
+	MID = { 0.40, 0.26, 0.08 },          -- a quieter frame: what is not chosen, fields
+	GROUND = { 0.020, 0.071, 0.098 },    -- a window
+	GLASS = 0.94,                        -- how solid it is: the world a little through it
+	CARD = { 0.035, 0.098, 0.129 },      -- what lies on it
+	BUTTON = { 0.055, 0.106, 0.141 },
+	PICKED = { 0.090, 0.157, 0.188 },    -- the chosen tab
+	WELL = { 0.012, 0.027, 0.031 },      -- a field to write in, a bar's bed
+	LIGHT = { 0.35, 0.75, 0.85 } }       -- under the mouse, nearly see-through
+local function Paint(t, c, alpha) t:SetColorTexture(c[1], c[2], c[3], alpha or 1) end
+Look.Paint = Paint
+-- Our own words in the game's rounder letters. Not where the game's language
+-- is not in Latin ones: its own font stays there, and wherever this one fails.
+local ROUND = not ({ ruRU = true, koKR = true, zhCN = true, zhTW = true })[GetLocale()] and "Fonts\\2002.TTF"
+function Look.Font(fs, size)
+	local face, old, flags = fs:GetFont()
+	if not (ROUND and face) then return end
+	local ok, set = pcall(fs.SetFont, fs, ROUND, size or old, flags or "")
+	if not ok or set == false then fs:SetFont(face, old, flags or "") end
+end
+-- A heading is larger than what stands under it (user, 2026-12-28): a window's
+-- name 16, the heads of its tables and parts 14, their rows 12. One font for all
+-- the addons; Look.Big makes a text one, its colour and side as they were.
+Look.HEAD = _G.JohnDezzerHeadFont
+if not Look.HEAD then
+	Look.HEAD = CreateFont("JohnDezzerHeadFont")
+	Look.HEAD:CopyFontObject(GameFontNormal)
+	local face, _, flags = GameFontNormal:GetFont()
+	Look.HEAD:SetFont(face, 14, flags or "")
+end
+function Look.Big(fs)
+	local side, r, g, b, a = fs:GetJustifyH(), fs:GetTextColor()
+	fs:SetFontObject(Look.HEAD)
+	fs:SetJustifyH(side)
+	fs:SetTextColor(r, g, b, a)
+	return fs
+end
+-- One-pixel lines around f, that far inside it; gives a function that colours them.
+function Look.Edge(f, inset, color)
+	local lines = {}
+	for _, side in ipairs({ "TOP", "BOTTOM", "LEFT", "RIGHT" }) do
+		local t = f:CreateTexture(nil, "BORDER")
+		local flat = side == "TOP" or side == "BOTTOM"
+		if flat then t:SetHeight(1) else t:SetWidth(1) end
+		t:SetPoint(flat and side .. "LEFT" or "TOP" .. side, (side == "RIGHT") and -inset or inset,
+			(side == "BOTTOM") and inset or -inset)
+		t:SetPoint(flat and side .. "RIGHT" or "BOTTOM" .. side, (side == "LEFT") and inset or -inset,
+			(side == "TOP") and -inset or inset)
+		lines[#lines + 1] = t
+	end
+	local function Color(c) for _, t in ipairs(lines) do Paint(t, c) end end
+	Color(color)
+	return Color
+end
+-- The ground with its double frame: a window's, or a card's, quieter. Gives the
+-- outer line's colour function.
+function Look.Box(f, window)
+	local bg = f:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(f)
+	Paint(bg, window and Look.GROUND or Look.CARD, window and Look.GLASS or 1)
+	Look.Edge(f, window and 3 or 2, window and RIM or Look.MID)
+	return Look.Edge(f, 0, BRONZE)
+end
+-- Light on what is under the mouse.
+function Look.Hover(b, alpha)
+	local t = b:CreateTexture(nil, "HIGHLIGHT")
+	t:SetAllPoints(b)
+	Paint(t, Look.LIGHT, alpha or 0.10)
+	return t
+end
+-- Half seen while it can't be used.
+function Look.Dims(b)
+	b:SetScript("OnEnable", function(self) self:SetAlpha(1) end)
+	b:SetScript("OnDisable", function(self) self:SetAlpha(0.5) end)
+end
+-- A small square with a gold tick.
+function Look.Check(parent, size)
+	local c = CreateFrame("CheckButton", nil, parent)
+	c:SetSize(size, size)
+	local bg = c:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(c)
+	Paint(bg, Look.WELL)
+	Look.Edge(c, 0, BRONZE)
+	c:SetCheckedTexture("Interface\\Buttons\\UI-CheckBox-Check")
+	local tick = c:GetCheckedTexture()
+	tick:ClearAllPoints()
+	tick:SetPoint("CENTER", 0, 1)
+	tick:SetSize(size * 1.5, size * 1.5)
+	Look.Hover(c, 0.2)
+	Look.Dims(c)
+	return c
+end
+-- A small button with a word or a sign on it.
+function Look.Button(parent, w, h, text)
+	local b = CreateFrame("Button", nil, parent)
+	b:SetSize(w, h)
+	local bg = b:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(b)
+	Paint(bg, Look.BUTTON)
+	Look.Edge(b, 2, Look.MID)
+	Look.Edge(b, 0, BRONZE)
+	b.text = b:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	b.text:SetPoint("CENTER")
+	b.text:SetTextColor(unpack(WHITE))
+	Look.Font(b.text)
+	b:SetFontString(b.text)
+	b:SetText(text)
+	if b.text:GetStringWidth() > w - 8 then Look.Font(b.text, 10) end
+	Look.Hover(b, 0.15)
+	Look.Dims(b)
+	return b
+end
+-- The game's close button as a small square with a white cross, that far inside
+-- it. Gives a function that shows ours (true) or the game's again (false).
+function Look.Close(b, inset)
+	local art = CreateFrame("Frame", nil, b)
+	art:SetPoint("TOPLEFT", inset or 3, -(inset or 3))
+	art:SetPoint("BOTTOMRIGHT", -(inset or 3), inset or 3)
+	local bg = art:CreateTexture(nil, "BACKGROUND")
+	bg:SetAllPoints(art)
+	Paint(bg, Look.BUTTON)
+	Look.Edge(art, 0, BRONZE)
+	for _, up in ipairs({ 1, -1 }) do
+		local l = art:CreateLine(nil, "OVERLAY")
+		l:SetThickness(2)
+		Paint(l, WHITE)
+		l:SetStartPoint("CENTER", art, -4, -4 * up)
+		l:SetEndPoint("CENTER", art, 4, 4 * up)
+	end
+	b:HookScript("OnEnter", function() Paint(bg, Look.LIGHT, 0.35) end)
+	b:HookScript("OnLeave", function() Paint(bg, Look.BUTTON) end)
+	local function Show(on)
+		art:SetShown(on)
+		for _, get in ipairs({ "GetNormalTexture", "GetPushedTexture", "GetHighlightTexture", "GetDisabledTexture" }) do
+			local t = b[get] and b[get](b)
+			if t then t:SetAlpha(on and 0 or 1) end
+		end
+	end
+	Show(true)
+	return Show
+end
+-- A round picture in the ring of the minimap's buttons, whose middle is 16 of
+-- 52 from the corner of its file.
+function Look.Icon(parent, file)
+	local icon = parent:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(22, 22)
+	icon:SetTexture(file)
+	if icon.SetMask then icon:SetMask("Interface\\CharacterFrame\\TempPortraitAlphaMask") end
+	local ring = parent:CreateTexture(nil, "OVERLAY")
+	ring:SetSize(52, 52)
+	ring:SetPoint("TOPLEFT", icon, "CENTER", -16, 16)
+	ring:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
+	return icon
+end
+-- The page's head: a round icon, the addon's name, by it the tick that turns
+-- the addon off, smaller than the name (user, 2026-12-24), under the name one
+-- line of words if any, and a line under it all, lower by the addons listed
+-- across from the name (NeededList) after the first. Gives the tick, a function
+-- that shows its state, and the line, under which the page goes on.
+function Look.Head(p, width, iconFile, name, words, needed)
+	local down = 54 + 18 * math.max(0, (needed or 0) - 1)
+	local icon = Look.Icon(p, iconFile)
+	icon:SetPoint("CENTER", p, "TOPLEFT", 32, -down / 2 - 3)
+	local head = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
+	head:SetPoint("LEFT", icon, "CENTER", 25, words and 8 or 0)
+	head:SetTextColor(unpack(GOLD))
+	Look.Font(head)
+	head:SetText(name)
+	if words then
+		local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+		sub:SetPoint("LEFT", icon, "CENTER", 25, -10)
+		sub:SetTextColor(unpack(GREY))
+		Look.Font(sub)
+		sub:SetText(words)
+	end
+	local power = Look.Check(p, 14)
+	power:SetPoint("LEFT", head, "RIGHT", 12, 0)
+	local plabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	plabel:SetPoint("LEFT", power, "RIGHT", 6, 0)
+	plabel:SetTextColor(unpack(WHITE))
+	Look.Font(plabel)
+	local line = p:CreateTexture(nil, "ARTWORK")
+	Paint(line, LINE)
+	line:SetSize(width, 1)
+	line:SetPoint("TOPLEFT", 16, -down)
+	return power, function(on)
+		power:SetChecked(on)
+		plabel:SetText(on and "The addon is |cff66ff66on|r" or "The addon is |cffff6060off|r")
+	end, line
+end
+
+-- A card for a setting (user, 2026-12-24), w wide and as high as its picture,
+-- at the right of it, pw x ph, the left `right` of the file: a tick (not with
+-- noTick), a short name, under them what it does. The whole card is the
+-- switch; under the mouse its frame lights up (card.Tip and card.Untip, if
+-- set, run too). card.State(on, usable): off, the picture greys out; not
+-- usable, all of it.
+function Look.Card(parent, w, pw, ph, picture, right, name, words, noTick)
+	local PAD = 14
+	local room = w - pw - 4 - 2 * PAD
+	local card = CreateFrame("Frame", nil, parent)
+	card:SetSize(w, ph + 8)
+	local Border = Look.Box(card)
+	local pic = card:CreateTexture(nil, "ARTWORK")
+	pic:SetPoint("TOPRIGHT", -4, -4)
+	pic:SetSize(pw, ph)
+	pic:SetTexture(picture)
+	pic:SetTexCoord(0, right, 0, 1)
+	local label = card:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+	label:SetJustifyH("LEFT")
+	Look.Font(label)
+	label:SetText(name)
+	local text = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	text:SetWidth(room)
+	text:SetJustifyH("LEFT")
+	text:SetSpacing(3)
+	Look.Font(text)
+	text:SetText(words)
+	card.words = text
+	local check
+	if noTick then
+		label:SetPoint("TOPLEFT", PAD, -PAD - 2)
+		label:SetWidth(room)
+		text:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -12)
+	else
+		check = Look.Check(card, 16)
+		check:SetPoint("TOPLEFT", PAD, -PAD)
+		label:SetPoint("TOPLEFT", check, "TOPRIGHT", 8, -2)
+		label:SetWidth(room - 24)
+		text:SetPoint("TOPLEFT", label, "BOTTOMLEFT", -24, -12)
+		card.check = check
+		card:EnableMouse(true)
+		card:SetScript("OnMouseUp", function() if check:IsEnabled() then check:Click() end end)
+		for _, f in ipairs({ card, check }) do
+			f:SetScript("OnEnter", function() Border(GOLD) if card.Tip then card.Tip() end end)
+			f:SetScript("OnLeave", function() Border(BRONZE) if card.Untip then card.Untip() end end)
+		end
+	end
+	function card.State(on, usable)
+		if check then
+			check:SetChecked(on)
+			check:SetEnabled(usable)
+		end
+		pic:SetDesaturated(not (on and usable))
+		pic:SetAlpha((on and usable) and 1 or 0.35)
+		local shade = usable and 1 or 0.5
+		label:SetTextColor(GOLD[1] * shade, GOLD[2] * shade, GOLD[3] * shade)
+		text:SetTextColor(WHITE[1] * shade, WHITE[2] * shade, WHITE[3] * shade)
+	end
+	return card
+end
+
 -- key: its switch in the saved settings; none: a card with no checkbox.
 local CW, GAP = 600, 10
 local PW, PH = 400, 208
 local CH = PH + 8
-local TW = CW - PW - 16   -- the words' room
 local cards = {}
 local function Card(parent, pic, name, text, key)
-	local card = CreateFrame("Frame", nil, parent, BackdropTemplateMixin and "BackdropTemplate" or nil)
-	card:SetSize(CW, CH)
+	local card = Look.Card(parent, CW, PW, PH, "Interface\\AddOns\\ChatFilterAssistant\\Media\\Options\\" .. pic,
+		984 / 1024, name, text, not key)
 	card:SetPoint("TOPLEFT", 0, -#cards * (CH + GAP))
-	if card.SetBackdrop then
-		card:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8", edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
-			edgeSize = 12, insets = { left = 3, right = 3, top = 3, bottom = 3 } })
-		card:SetBackdropColor(0.05, 0.04, 0.03, 0.9)
-	end
-	local function Border(r, g, b, a)
-		if card.SetBackdropBorderColor then card:SetBackdropBorderColor(r, g, b, a) end
-	end
-	Border(0.6, 0.5, 0.3, 0.8)
-	local t = card:CreateTexture(nil, "ARTWORK")
-	t:SetPoint("TOPRIGHT", -4, -4)
-	t:SetSize(PW, PH)
-	t:SetTexture("Interface\\AddOns\\ChatFilterAssistant\\Media\\Options\\" .. pic)
-	t:SetTexCoord(0, 984 / 1024, 0, 1)
-	local c
-	local label = card:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
-	label:SetJustifyH("LEFT")
-	label:SetText(name)
-	local d = card:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	d:SetWidth(TW - 10)
-	d:SetJustifyH("LEFT")
-	d:SetSpacing(2)
-	d:SetText(text)
+	function card.Refresh() card.State(not key or db[key] and true or false, db.on) end
 	if key then
-		c = CreateFrame("CheckButton", nil, card, "UICheckButtonTemplate")
-		c:SetSize(26, 26)
-		c:SetPoint("TOPLEFT", 4, -6)
-		label:SetPoint("TOPLEFT", c, "TOPRIGHT", 2, -7)
-		label:SetWidth(TW - 26)
-		d:SetPoint("TOPLEFT", label, "BOTTOMLEFT", -20, -10)
-	else
-		label:SetPoint("TOPLEFT", 12, -13)
-		label:SetWidth(TW - 10)
-		d:SetPoint("TOPLEFT", label, "BOTTOMLEFT", 0, -10)
-	end
-	card.text = d
-	function card.Refresh()
-		local usable = db.on
-		local on = usable and (not key or db[key]) and true or false
-		if c then
-			c:SetChecked(db[key] and true or false)
-			c:SetEnabled(usable)
-		end
-		t:SetDesaturated(not on)
-		t:SetAlpha(on and 1 or 0.35)
-		local shade = usable and 1 or 0.5
-		label:SetTextColor(shade, shade, shade)
-		d:SetTextColor(shade, shade, shade)
-	end
-	if c then
-		c:SetScript("OnClick", function(self)
+		card.check:SetScript("OnClick", function(self)
 			if not db then return end
 			db[key] = self:GetChecked() and true or false
 			card.Refresh()
 		end)
-		-- The whole card is the switch.
-		card:EnableMouse(true)
-		card:SetScript("OnMouseUp", function() if c:IsEnabled() then c:Click() end end)
-		for _, w in ipairs({ card, c }) do
-			w:SetScript("OnEnter", function() Border(1, 0.82, 0, 1) end)
-			w:SetScript("OnLeave", function() Border(0.6, 0.5, 0.3, 0.8) end)
-		end
 	end
 	cards[#cards + 1] = card
 	return card
@@ -231,31 +431,14 @@ end
 local function MakePanel()
 	local p = CreateFrame("Frame")
 	p:Hide()
-	local head = p:CreateFontString(nil, "ARTWORK", "GameFontNormalLarge")
-	head:SetPoint("TOPLEFT", 16, -16)
-	head:SetText("Chat Filter Assistant")
-
-	-- The whole filter, as /cyr on and off: right away, no reload.
-	-- Smaller than the name, tick and words (user, 2026-12-24); the same head
-	-- in all of John Dezzer's addons.
-	local power = CreateFrame("CheckButton", nil, p, "UICheckButtonTemplate")
-	power:SetSize(20, 20)
-	power:SetPoint("LEFT", head, "RIGHT", 10, 0)
-	local plabel = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	plabel:SetPoint("LEFT", power, "RIGHT", 1, 0)
-	local function ShowPower(on)
-		power:SetChecked(on)
-		plabel:SetText(on and "The addon is |cff66ff66on|r" or "The addon is |cffff6060off|r")
-	end
+	-- The tick: the whole filter, as /cyr on and off, right away, no reload.
+	local power, ShowPower, line = Look.Head(p, CW, "Interface\\Icons\\Spell_Holy_Silence", "Chat Filter Assistant",
+		"Hides chat in Russian and other Cyrillic. You still see your friends, guild and group.")
 	power:SetScript("OnClick", function(self) if db then db.on = self:GetChecked() and true or false end p.Refresh() end)
 
-	local sub = p:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	sub:SetPoint("TOPLEFT", head, "BOTTOMLEFT", 0, -12)
-	sub:SetText("Hides chat in Russian and other Cyrillic. You still see your friends, guild and group.")
-
-	-- The cards and the hidden lines scroll under the heading.
+	-- The cards and the hidden lines scroll under the head.
 	local scroll = CreateFrame("ScrollFrame", nil, p, "UIPanelScrollFrameTemplate")
-	scroll:SetPoint("TOPLEFT", sub, "BOTTOMLEFT", 0, -12)
+	scroll:SetPoint("TOPLEFT", line, "BOTTOMLEFT", 0, -12)
 	scroll:SetPoint("BOTTOMRIGHT", p, "BOTTOMRIGHT", -30, 10)
 	local body = CreateFrame("Frame", nil, scroll)
 	scroll:SetScrollChild(body)
@@ -268,17 +451,14 @@ local function MakePanel()
 	-- Letters before a line is hidden: - 3 +
 	local letters = Card(body, "letters", "Let a short word through",
 		"A line is hidden once it has this many Cyrillic letters. If the player's name is in Cyrillic, always.")
-	local minus = CreateFrame("Button", nil, letters, "UIPanelButtonTemplate")
-	minus:SetSize(24, 22)
-	minus:SetPoint("TOPLEFT", letters.text, "BOTTOMLEFT", 0, -12)
-	minus:SetText("-")
+	local minus = Look.Button(letters, 22, 22, "-")
+	minus:SetPoint("TOPLEFT", letters.words, "BOTTOMLEFT", 0, -14)
 	local minText = letters:CreateFontString(nil, "ARTWORK", "GameFontNormal")
-	minText:SetPoint("LEFT", minus, "RIGHT", 8, 0)
-	minText:SetWidth(24)
-	local plus = CreateFrame("Button", nil, letters, "UIPanelButtonTemplate")
-	plus:SetSize(24, 22)
-	plus:SetPoint("LEFT", minText, "RIGHT", 8, 0)
-	plus:SetText("+")
+	minText:SetPoint("LEFT", minus, "RIGHT", 6, 0)
+	minText:SetWidth(28)
+	minText:SetTextColor(unpack(WHITE))
+	local plus = Look.Button(letters, 22, 22, "+")
+	plus:SetPoint("LEFT", minText, "RIGHT", 6, 0)
 
 	local function Step(d)
 		if not db then return end
@@ -291,10 +471,15 @@ local function MakePanel()
 	local top = #cards * (CH + GAP) + 6
 	local stats = body:CreateFontString(nil, "ARTWORK", "GameFontNormal")
 	stats:SetPoint("TOPLEFT", 0, -top)
+	stats:SetTextColor(unpack(GOLD))
+	local under = body:CreateTexture(nil, "ARTWORK")
+	under:SetColorTexture(unpack(DIM))
+	under:SetSize(CW, 1)
+	under:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -5)
 	local list = body:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
-	list:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -8)
+	list:SetPoint("TOPLEFT", stats, "BOTTOMLEFT", 0, -12)
 	list:SetWidth(CW)
-	body:SetSize(CW, top + 30)
+	body:SetSize(CW, top + 34)
 	list:SetJustifyH("LEFT")
 	list:SetJustifyV("TOP")
 
@@ -319,6 +504,7 @@ local function MakePanel()
 		for _, card in ipairs(cards) do card.Refresh() end
 		minus:SetEnabled(db.on)
 		plus:SetEnabled(db.on)
+		minText:SetAlpha(db.on and 1 or 0.5)
 		minText:SetText(db.min)
 		if shownCount == count then return end
 		shownCount = count
@@ -329,7 +515,7 @@ local function MakePanel()
 			lines[#lines + 1] = "|cff999999" .. Plain(hidden[i]) .. "|r"
 		end
 		list:SetText(table.concat(lines, "\n"))
-		body:SetHeight(top + 30 + (list:GetStringHeight() or 0))
+		body:SetHeight(top + 34 + (list:GetStringHeight() or 0))
 	end
 	p.Refresh = Refresh
 	p:SetScript("OnShow", function() shownCount = nil Refresh() end)

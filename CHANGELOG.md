@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Options: a new look: a round icon by the name, a deep blue ground, bronze frames, a thin line under the name, white words on the buttons and small square ticks.
+
 ## 0.1.0
 
 - First version. Esc > Options > AddOns > Chat Filter Assistant: the switches, the letters threshold with - and +, and the last hidden lines.
